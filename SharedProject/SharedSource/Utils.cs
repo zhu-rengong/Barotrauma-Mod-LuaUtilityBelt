@@ -1,7 +1,5 @@
-﻿using Barotrauma.Items.Components;
+using Barotrauma.Items.Components;
 using Barotrauma.Networking;
-using HarmonyLib;
-using MoonSharp.Interpreter;
 
 namespace LuaUtilityBelt;
 
@@ -23,26 +21,21 @@ static class Utils
         return null;
     }
 
-    public static bool TrySetValue(SerializableProperty serializableProperty, object parentObject, string value)
-    {
-        return serializableProperty.TrySetValue(parentObject, value);
-    }
+    public static bool TrySetValue(SerializableProperty serializableProperty, object parentObject, string value) =>
+        serializableProperty.TrySetValue(parentObject, value);
 
-    public static bool IsEditable(SerializableProperty serializableProperty)
-    {
-        return serializableProperty.Attributes.OfType<Editable>().Any();
-    }
+    public static bool IsEditable(SerializableProperty serializableProperty) =>
+        serializableProperty.Attributes.OfType<Editable>().Any();
 
-    public static DynValue SelectDynValueWeightedRandom(IList<DynValue> objects, IList<float> weights)
-    {
-        return ToolBox.SelectWeightedRandom(objects, weights, Rand.GetRNG(Rand.RandSync.Unsynced));
-    }
+    public static object? SelectDynValueWeightedRandom(IList<object> objects, IList<float> weights) =>
+        ToolBox.SelectWeightedRandom(objects, weights, Rand.RandSync.Unsynced);
 
     public static void Equip(Character character, Item item, List<InvSlotType>? allowedSlots = null)
     {
         var inventory = character.Inventory;
         if (inventory == null) { return; }
-        allowedSlots = allowedSlots ?? (
+
+        allowedSlots ??= (
             item.GetComponents<Pickable>().Count() > 1
                 ? (
                     item.GetComponent<Holdable>()?.AllowedSlots
@@ -51,12 +44,11 @@ static class Utils
                 ).ToList()
                 : item.AllowedSlots.ToList()
         );
+
         allowedSlots.Remove(InvSlotType.Any);
         inventory.TryPutItem(item, null, allowedSlots);
     }
 
-    public static string ClientLogName(Client client, string? name = null)
-    {
-        return NetworkMember.ClientLogName(client, name);
-    }
+    public static string ClientLogName(Client client, string? name = null) =>
+        NetworkMember.ClientLogName(client, name);
 }
