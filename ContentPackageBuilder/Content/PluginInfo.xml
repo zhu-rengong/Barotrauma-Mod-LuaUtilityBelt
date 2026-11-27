@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PluginInfos notsyncedinmultiplayer="false">
+  <MainAssemblyInfo assemblypath="%ModDir%/bin/Windows/LuaUtilityBeltClient.dll" platforms="Windows" targets="Client" />
+  <MainAssemblyInfo assemblypath="%ModDir%/bin/Linux/LuaUtilityBeltClient.dll" platforms="Linux" targets="Client" />
+  <MainAssemblyInfo assemblypath="%ModDir%/bin/Mac/LuaUtilityBeltClient.dll" platforms="Mac" targets="Client" />
+  <MainAssemblyInfo assemblypath="%ModDir%/bin/Windows/LuaUtilityBeltServer.dll" platforms="Windows" targets="Server" />
+  <MainAssemblyInfo assemblypath="%ModDir%/bin/Linux/LuaUtilityBeltServer.dll" platforms="Linux" targets="Server" />
+  <MainAssemblyInfo assemblypath="%ModDir%/bin/Mac/LuaUtilityBeltServer.dll" platforms="Mac" targets="Server" />
+</PluginInfos>

@@ -1,9 +1,11 @@
 <Project>
   <PropertyGroup>
     <ModName>LuaUtilityBelt</ModName>
+    <RepositoryURL>https://github.com/zhu-rengong/Barotrauma-Mod-LuaUtilityBelt</RepositoryURL>
+    <UsePublicizedAssemblies>true</UsePublicizedAssemblies>
   </PropertyGroup>
 
-  <Import Project="UserBuildData.props" />
+  <Import Project="UserBuildData.props" Condition="Exists('UserBuildData.props')" />
 
   <Import Project="SharedProject\SharedProject.projitems" Label="Shared" />
   <Import Project="SharedProject\SharedItems.props" />
@@ -12,6 +14,7 @@
     <ItemGroup>
       <FilesToCopy Include="$(TargetDir)$(TargetName).dll" />
       <FilesToCopy Include="$(TargetDir)$(TargetName).deps.json" />
+      <FilesToCopy Include="$(TargetDir)$(TargetName).pdb" />
     </ItemGroup>
     <Copy SourceFiles="@(FilesToCopy)" DestinationFolder="$(MSBuildThisFileDirectory)ContentPackageBuilder\Content\bin\$(PlatformName)" />
   </Target>

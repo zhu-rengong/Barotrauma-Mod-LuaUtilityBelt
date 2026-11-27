@@ -2,8 +2,7 @@
   <PropertyGroup>
     <GameExecutableDir>E:\Program Files (x86)\Steam\steamapps\common\Barotrauma\</GameExecutableDir>
     <!-- IMPORTANT: Should point to <Barotrauma_Install>\LocalMods\<MyModName>\ -->
-    <!-- IMPORTANT: ModDeplyDir Path must end with '\' -->
-    <ModDeployDir>E:\Program Files (x86)\Steam\steamapps\common\Barotrauma\LocalMods\MyModName</ModDeployDir>
-    <RefsPath>E:\Program Files (x86)\Steam\steamapps\common\Barotrauma\LocalMods\.references</RefsPath>
+    <!-- IMPORTANT: ModDeployDir Path must end with '\' -->
+    <ModDeployDir>E:\Program Files (x86)\Steam\steamapps\common\Barotrauma\LocalMods\LuaUtilityBeltDLC\</ModDeployDir>
   </PropertyGroup>
 </Project>

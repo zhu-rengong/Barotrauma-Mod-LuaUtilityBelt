@@ -1,57 +1,10 @@
-﻿using HarmonyLib;
-
 namespace LuaUtilityBelt;
 
-public partial class Plugin : IAssemblyPlugin
+public sealed class Plugin : IBarotraumaPlugin
 {
-    // These are automatically assigned by the plugin service after the Constructor is called
-#pragma warning disable CS8618
-    public IConfigService ConfigService { get; set; }
-    public IPluginManagementService PluginManagementService { get; set; }
-    public ILoggerService LoggerService { get; set; }
-    public IConsoleCommandsService ConsoleCommandsService { get; set; }
-#pragma warning restore CS8618
+    public void Init() { }
 
-    public ContentPackage _package = null!;
+    public void OnContentLoaded() { }
 
-    public Harmony? harmony;
-
-    [MethodImpl(MethodImplOptions.NoOptimization)]
-    public void Initialize()
-    {
-        // When your plugin is loading, use this instead of the constructor for code relying on
-        // the services above.
-
-        if (!PluginManagementService.TryGetPackageForPlugin<Plugin>(out _package))
-        {
-            LoggerService.LogError("Failed to find package!");
-            return;
-        }
-
-        harmony = new("luautilitybelt");
-        harmony.PatchAll();
-    }
-
-    [MethodImpl(MethodImplOptions.NoOptimization)]
-    public void OnLoadCompleted()
-    {
-        // After all plugins have loaded
-        // Put code that interacts with other plugins here.
-    }
-
-    [MethodImpl(MethodImplOptions.NoOptimization)]
-    public void PreInitPatching()
-    {
-        // Called right after the constructor
-    }
-
-    [MethodImpl(MethodImplOptions.NoOptimization)]
-    public void Dispose()
-    {
-        // Cleanup your plugin!
-
-        harmony?.UnpatchSelf();
-        harmony = null;
-    }
-
+    public void Dispose() { }
 }

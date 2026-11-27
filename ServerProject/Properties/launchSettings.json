@@ -1,6 +1,6 @@
 {
   "profiles": {
-    "WindowsClient": {
+    "WindowsServer": {
       "commandName": "Project"
     },
     "Launch Barotrauma (DedicatedServer)": {

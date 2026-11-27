@@ -1,41 +1,60 @@
 <Project>
-    <PropertyGroup>
-        <PlatformTarget>x64</PlatformTarget>
-        <Platforms>x64</Platforms>
-        <TargetFramework>net8.0</TargetFramework>
-        <ImplicitUsings>enable</ImplicitUsings>
-        <Nullable>enable</Nullable>
-        <LangVersion>latest</LangVersion>
-        <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
-    </PropertyGroup>
+  <PropertyGroup>
+    <PlatformTarget>x64</PlatformTarget>
+    <Platforms>x64</Platforms>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <RootNamespace>$(ModName)</RootNamespace>
+    <AssemblyName>$(ModName)$(BuildTarget)</AssemblyName>
+    <GenerateDocumentationFile>False</GenerateDocumentationFile>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Authors />
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(UsePublicizedAssemblies)' != 'true'">
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Vanilla" GeneratePathProperty="true" Version="*" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UsePublicizedAssemblies)' == 'true'">
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Vanilla.Publicized" GeneratePathProperty="true" Version="*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Collections.Immutable" Version="9.0.0" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="*" />
+    <PackageReference Include="HarmonyX" Version="2.16.0" />
+  </ItemGroup>
+
+  <Import Project="..\References.props" />
+
+  <PropertyGroup>
+    <BarotraumaPackageAssembly Condition="'$(UsePublicizedAssemblies)' != 'true'">$(PkgBarotrauma_ReferenceAssemblies_Vanilla)</BarotraumaPackageAssembly>
+    <BarotraumaPackageAssembly Condition="'$(UsePublicizedAssemblies)' == 'true'">$(PkgBarotrauma_ReferenceAssemblies_Vanilla_Publicized)</BarotraumaPackageAssembly>
+  </PropertyGroup>
+
+  <Target Name="ReadGameVersion" AfterTargets="ResolveAssemblyReferences" BeforeTargets="GenerateAssemblyInfo">
+    <GetAssemblyIdentity AssemblyFiles="$(BarotraumaPackageAssembly)\assemblies\Windows\Barotrauma.dll">
+      <Output TaskParameter="Assemblies" ItemName="GameAssemblyIdentity" />
+    </GetAssemblyIdentity>
 
     <PropertyGroup>
-        <RootNamespace>$(ModName)</RootNamespace>
-        <AssemblyName>$(ModName)$(BuildTarget)</AssemblyName>
-        <GenerateDocumentationFile>False</GenerateDocumentationFile>
-        <AssemblyVersion>1.0.0.0</AssemblyVersion>
-        <FileVersion>1.0.0.0</FileVersion>
-        <Authors />
+      <GameVersion>@(GameAssemblyIdentity->'%(Version)')</GameVersion>
     </PropertyGroup>
 
-    <ItemGroup>
-        <PackageReference Include="System.Reflection.Metadata" Version="9.0.0" />
-        <PackageReference Include="System.Collections.Immutable" Version="9.0.0" />
+    <Message Importance="High" Text="Detected Barotrauma version: $(GameVersion)" />
 
-        <!-- Luatrauuma NuGet Package References -->
-        <PackageReference Include="HarmonyX" Version="2.15.0" />
-        <PackageReference Include="LightInject" Version="6.6.4" />
-        <PackageReference Include="OneOf" Version="3.0.271" />
-        <PackageReference Include="FluentResults" Version="3.16.0" />
-
-        <PackageReference Include="Barotrauma.ReferenceAssemblies.Vanilla.Publicized" GeneratePathProperty="true" Version="*-*" />
-        <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="*-*" />
-
-        <Reference Include="LuaCsForBarotraumaPlugin$(BuildTarget)">
-            <HintPath>$(RefsPath)\$(PlatformName)\LuaCsForBarotraumaPlugin$(BuildTarget).dll</HintPath>
-        </Reference>
-        <Reference Include="MoonSharp.Interpreter">
-            <HintPath>$(RefsPath)\$(PlatformName)\MoonSharp.Interpreter.dll</HintPath>
-        </Reference>
+    <ItemGroup Label="BarotraumaMetadata">
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>GameVersion</_Parameter1>
+        <_Parameter2>$(GameVersion)</_Parameter2>
+      </AssemblyAttribute>
     </ItemGroup>
+  </Target>
 </Project>
