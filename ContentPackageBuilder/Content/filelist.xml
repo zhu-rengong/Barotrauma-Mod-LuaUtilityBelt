@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<contentpackage name="LuaUtilityBelt" corepackage="False" modversion="3.2.1" gameversion="1.15.33.2" AccentColor="{R:255 G:255 B:255 A:255}">
-    <Dependency identifier="luacsforbarotrauma" names="LuaCsForBarotrauma" ids="2559634234" isoptional="False" order="Below" />
+<contentpackage name="LuaUtilityBelt" corepackage="False" modversion="3.2.2" gameversion="1.15.33.2" AccentColor="{R:255 G:255 B:255 A:255}">
+    <Dependency identifier="luacsforbarotrauma" names="LuaCsForBarotrauma" ids="2559634234" isoptional="False" order="Above" />
     <Dependency identifier="moses" names="Moses" ids="3000776255" isoptional="False" order="Below" />
     <PluginInfo file="%ModDir%/PluginInfo.xml" />
 </contentpackage>
