@@ -1,10 +1,3 @@
--- Logger is missing
-if not LuaUserData.IsRegistered("Barotrauma.LuaCsLogger") then
-    -- LuaUserData.RegisterType("Barotrauma.LuaCsLogger")
-end
----@type Barotrauma.LuaCsLogger
--- Logger = LuaUserData.CreateStatic("Barotrauma.LuaCsLogger")
-
 local logTypes = {
     ['i'] = { name = "Info", color = Color.LightGreen },
     ['d'] = { name = "Debug", color = Color.Blue },
@@ -41,8 +34,7 @@ local function logger(name)
                 end
                 Game.Log(msg, ServerLogMessageType.ServerMessage)
             else
-                -- Game.Log(msg, ServerLogMessageType.ServerMessage)
-                -- Logger.Log(msg, logType.color and logType.color or Color.Purple)
+                Logger.Log(msg, logType.color and logType.color or Color.Purple)
             end
         end
     end
