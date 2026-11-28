@@ -25,6 +25,7 @@ local function SendEventMessage(msg, options, id, client, sprite, fadeToBlack)
     message.WriteUInt16(UInt16(0))
     message.WriteString(msg)
     message.WriteBoolean(fadeToBlack or false)
+    message.WriteBoolean(false)
     message.WriteByte(Byte(#options))
     for _, value in ipairs(options) do
         message.WriteString(value)
