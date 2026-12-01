@@ -1,3 +1,7 @@
+Hook.Add("stop", function (...)
+    LuaUserData.UnregisterType("LuaUtilityBelt.Utils", true)
+end)
+
 LuaUtilityBelt = {}
 Lub = LuaUtilityBelt
 ---@type string
