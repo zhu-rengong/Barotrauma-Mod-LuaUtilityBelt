@@ -8,8 +8,6 @@ public static class DialogServer
 
     internal const int MaxId = ushort.MaxValue;
 
-    internal const int MaxOptions = 256;
-
     private const double ResponseTimeout = 180.0;
 
     private const double SweepInterval = 1.0;
@@ -59,12 +57,7 @@ public static class DialogServer
         if (GameMain.Server is not { } server || !server.ConnectedClients.Contains(client)) { return 0; }
 #endif
 
-        if (!TryNormalize(text, options, out string normalizedText, out string[] normalizedOptions))
-        {
-            DebugConsole.AddWarning($"Dialog prompt rejected: {(options?.Length ?? 0)} options exceed the limit of {MaxOptions}.");
-            return 0;
-        }
-
+        Normalize(text, options, out string normalizedText, out string[] normalizedOptions);
         string normalizedSprite = sprite ?? string.Empty;
 
 #if CLIENT
@@ -87,13 +80,11 @@ public static class DialogServer
 #endif
     }
 
-    internal static bool TryNormalize(string? text, string[]? options,
+    internal static void Normalize(string? text, string[]? options,
         out string normalizedText, out string[] normalizedOptions)
     {
         normalizedText = text ?? string.Empty;
         normalizedOptions = options ?? [];
-
-        return normalizedOptions.Length <= MaxOptions;
     }
 
 #if SERVER

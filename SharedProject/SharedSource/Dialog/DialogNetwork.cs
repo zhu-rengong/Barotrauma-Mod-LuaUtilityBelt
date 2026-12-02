@@ -15,7 +15,7 @@ public readonly struct DialogRequestData : INetSerializableStruct
     [NetworkSerialize]
     public readonly string Text;
 
-    [NetworkSerialize(ArrayMaxSize = DialogServer.MaxOptions)]
+    [NetworkSerialize]
     public readonly string[] Options;
 
     [NetworkSerialize]

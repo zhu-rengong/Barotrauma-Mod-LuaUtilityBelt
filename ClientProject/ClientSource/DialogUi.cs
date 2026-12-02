@@ -29,11 +29,7 @@ static class DialogUi
         int id = data.Id;
         if (id < 1) { return; }
 
-        if (!DialogServer.TryNormalize(data.Text, data.Options, out string text, out string[] options))
-        {
-            SendResponse(id, DialogServer.ClosedOption);
-            return;
-        }
+        DialogServer.Normalize(data.Text, data.Options, out string text, out string[] options);
 
         bool shown = Show(text, options, data.Sprite ?? string.Empty, data.FadeToBlack,
             option => SendResponse(id, option));
