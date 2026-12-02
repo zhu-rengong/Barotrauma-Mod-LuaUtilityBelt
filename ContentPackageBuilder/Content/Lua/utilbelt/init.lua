@@ -1,12 +1,13 @@
 Hook.Add("stop", function (...)
     LuaUserData.UnregisterType("LuaUtilityBelt.Utils", true)
+    LuaUserData.UnregisterType("LuaUtilityBelt.DialogServer", true)
+    LuaUserData.UnregisterType("LuaUtilityBelt.DialogResult", true)
 end)
 
 LuaUtilityBelt = {}
 Lub = LuaUtilityBelt
 ---@type string
 Lub.Path = ...
-Lub.Test = false
 
 require "utilbelt.extensions.table"
 require "utilbelt.tools.diagnostics"
