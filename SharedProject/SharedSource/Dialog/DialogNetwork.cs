@@ -9,13 +9,13 @@ public enum DialogNetHeader
 [NetworkSerialize]
 public readonly struct DialogRequestData : INetSerializableStruct
 {
-    [NetworkSerialize]
+    [NetworkSerialize(MinValueInt = 1, MaxValueInt = DialogServer.MaxId)]
     public readonly int Id;
 
     [NetworkSerialize]
     public readonly string Text;
 
-    [NetworkSerialize(ArrayMaxSize = ushort.MaxValue)]
+    [NetworkSerialize(ArrayMaxSize = DialogServer.MaxOptions)]
     public readonly string[] Options;
 
     [NetworkSerialize]
@@ -37,7 +37,7 @@ public readonly struct DialogRequestData : INetSerializableStruct
 [NetworkSerialize]
 public readonly struct DialogResponseData : INetSerializableStruct
 {
-    [NetworkSerialize]
+    [NetworkSerialize(MinValueInt = 1, MaxValueInt = DialogServer.MaxId)]
     public readonly int Id;
 
     [NetworkSerialize]
@@ -48,4 +48,15 @@ public readonly struct DialogResponseData : INetSerializableStruct
         Id = id;
         Option = option;
     }
+}
+
+internal static class DialogHandlers
+{
+#if SERVER
+    [NetworkHandler<DialogNetHeader>(DialogNetHeader.Request)]
+    public static void OnRequest(DialogRequestData data, Barotrauma.Networking.Client client) { }
+#else
+    [NetworkHandler<DialogNetHeader>(DialogNetHeader.Response)]
+    public static void OnResponse(DialogResponseData data) { }
+#endif
 }

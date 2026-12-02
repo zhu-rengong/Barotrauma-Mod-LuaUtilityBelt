@@ -26,17 +26,26 @@ static class DialogUi
     [NetworkHandler<DialogNetHeader>(DialogNetHeader.Request)]
     public static void OnRequest(DialogRequestData data)
     {
-        if (data.Id == 0) { return; }
-
         int id = data.Id;
-        bool shown = Show(data.Text, data.Options, data.Sprite, data.FadeToBlack,
-            option => PluginServices.Network.Send(DialogNetHeader.Response, new DialogResponseData(id, option)));
+        if (id < 1) { return; }
+
+        if (!DialogServer.TryNormalize(data.Text, data.Options, data.Sprite,
+            out string text, out string[] options, out string sprite))
+        {
+            SendResponse(id, DialogServer.ClosedOption);
+            return;
+        }
+
+        bool shown = Show(text, options, sprite, data.FadeToBlack, option => SendResponse(id, option));
 
         if (!shown)
         {
-            PluginServices.Network.Send(DialogNetHeader.Response, new DialogResponseData(id, DialogServer.ClosedOption));
+            SendResponse(id, DialogServer.ClosedOption);
         }
     }
+
+    private static void SendResponse(int id, int option)
+        => PluginServices.Network.Send(DialogNetHeader.Response, new DialogResponseData(id, option));
 
     public static bool Show(string text, string[] options, string sprite, bool fadeToBlack, Action<int> reply)
     {

@@ -6,7 +6,27 @@ public static class DialogServer
 {
     public const int ClosedOption = -1;
 
-    private const int MaxId = ushort.MaxValue;
+    internal const int MaxId = ushort.MaxValue;
+
+    internal const int MaxTextLength = 2048;
+
+    internal const int MaxOptionLength = 128;
+
+    internal const int MaxSpriteLength = 128;
+
+    internal const int MaxOptions = 32;
+
+    private const double ResponseTimeout = 180.0;
+
+    private const double SweepInterval = 1.0;
+
+#if SERVER
+    private const double OwnershipWarningInterval = 5.0;
+
+    private static double lastOwnershipWarningTime = double.NegativeInfinity;
+#endif
+
+    private static double lastSweepTime;
 
     private static readonly Dictionary<int, PendingDialog> pending = [];
     private static readonly Queue<DialogResult> results = [];
@@ -19,6 +39,7 @@ public static class DialogServer
     public static void Init()
     {
         PluginServices.Hooks.RegisterHook<PluginRoundEndedDelegate>(OnRoundEnded);
+        PluginServices.Hooks.RegisterHook<PluginOnPreUpdateDelegate>(OnPreUpdate);
 #if SERVER
         PluginServices.Hooks.RegisterHook<PluginClientDisconnectedDelegate>(OnClientDisconnected);
 #endif
@@ -27,12 +48,8 @@ public static class DialogServer
     public static DialogResult? Poll()
         => results.Count > 0 ? results.Dequeue() : null;
 
-    public static int Show(Client? client, string text, string[] options, string sprite, bool fadeToBlack)
+    public static int Show(Client? client, string? text, string[]? options, string? sprite, bool fadeToBlack)
     {
-        text ??= "";
-        options ??= [];
-        sprite ??= "";
-
 #if CLIENT
         if (!GameMain.IsSingleplayer)
         {
@@ -43,11 +60,22 @@ public static class DialogServer
             }
             return 0;
         }
+#else
+        if (client?.Connection is not { Status: NetworkConnectionStatus.Connected }) { return 0; }
+        if (GameMain.Server is not { } server || !server.ConnectedClients.Contains(client)) { return 0; }
+#endif
 
+        if (!TryNormalize(text, options, sprite, out string normalizedText, out string[] normalizedOptions, out string normalizedSprite))
+        {
+            DebugConsole.AddWarning($"Dialog prompt rejected: option count exceeds the limit of {MaxOptions}.");
+            return 0;
+        }
+
+#if CLIENT
         if (!TryNextId(out int localId)) { return 0; }
 
-        pending[localId] = new PendingDialog(null, options.Length);
-        if (!DialogUi.Show(text, options, sprite, fadeToBlack, option => Complete(localId, option, null)))
+        pending[localId] = new PendingDialog(null, normalizedOptions.Length, Timing.TotalTime + ResponseTimeout);
+        if (!DialogUi.Show(normalizedText, normalizedOptions, normalizedSprite, fadeToBlack, option => Complete(localId, option, null)))
         {
             pending.Remove(localId);
             return 0;
@@ -55,14 +83,29 @@ public static class DialogServer
 
         return localId;
 #else
-        if (client?.Connection is null) { return 0; }
-
         if (!TryNextId(out int id)) { return 0; }
 
-        pending[id] = new PendingDialog(client, options.Length);
-        PluginServices.Network.SendToClient(client, DialogNetHeader.Request, new DialogRequestData(id, text, options, sprite, fadeToBlack));
+        pending[id] = new PendingDialog(client, normalizedOptions.Length, Timing.TotalTime + ResponseTimeout);
+        PluginServices.Network.SendToClient(client, DialogNetHeader.Request, new DialogRequestData(id, normalizedText, normalizedOptions, normalizedSprite, fadeToBlack));
         return id;
 #endif
+    }
+
+    internal static bool TryNormalize(string? text, string[]? options, string? sprite,
+        out string normalizedText, out string[] normalizedOptions, out string normalizedSprite)
+    {
+        normalizedText = Truncate(text, MaxTextLength);
+        normalizedSprite = Truncate(sprite, MaxSpriteLength);
+
+        string[] source = options ?? [];
+        if (source.Length > MaxOptions)
+        {
+            normalizedOptions = [];
+            return false;
+        }
+
+        normalizedOptions = source.Select(static option => Truncate(option, MaxOptionLength)).ToArray();
+        return true;
     }
 
 #if SERVER
@@ -73,7 +116,11 @@ public static class DialogServer
 
         if (entry.Client != client)
         {
-            DebugConsole.AddWarning($"Discarded dialog response {data.Id} because it was sent by {Utils.ClientLogName(client)} instead of {DescribeOwner(entry.Client)}.");
+            if (Timing.TotalTime >= lastOwnershipWarningTime + OwnershipWarningInterval)
+            {
+                lastOwnershipWarningTime = Timing.TotalTime;
+                DebugConsole.AddWarning($"Discarded dialog response {data.Id} because it was sent by {Utils.ClientLogName(client)} instead of {DescribeOwner(entry.Client)}.");
+            }
             return;
         }
 
@@ -85,6 +132,11 @@ public static class DialogServer
     {
         if (!pending.Remove(id, out PendingDialog entry)) { return; }
 
+        Emit(id, entry, option, client);
+    }
+
+    private static void Emit(int id, PendingDialog entry, int option, Client? client)
+    {
         if (option != ClosedOption && (option < 0 || option >= entry.OptionCount))
         {
             DebugConsole.AddWarning($"Dialog response {id} reported an out of range option ({option}, options: {entry.OptionCount}). Reporting the dialog as dismissed.");
@@ -98,6 +150,26 @@ public static class DialogServer
     {
         pending.Clear();
         results.Clear();
+    }
+
+    private static void OnPreUpdate(float deltaTime)
+    {
+        if (pending.Count == 0) { return; }
+        if (Timing.TotalTime < lastSweepTime + SweepInterval) { return; }
+
+        lastSweepTime = Timing.TotalTime;
+
+        List<int> expired = [];
+        foreach ((int id, PendingDialog entry) in pending)
+        {
+            if (Timing.TotalTime >= entry.Deadline) { expired.Add(id); }
+        }
+
+        foreach (int id in expired)
+        {
+            if (!pending.Remove(id, out PendingDialog entry)) { continue; }
+            Emit(id, entry, ClosedOption, entry.Client);
+        }
     }
 
 #if SERVER
@@ -114,6 +186,9 @@ public static class DialogServer
             Complete(id, ClosedOption, client);
         }
     }
+
+    private static string DescribeOwner(Client? client)
+        => client is null ? "[local]" : Utils.ClientLogName(client);
 #endif
 
     private static bool TryNextId(out int id)
@@ -133,10 +208,14 @@ public static class DialogServer
         return false;
     }
 
-#if SERVER
-    private static string DescribeOwner(Client? client)
-        => client is null ? "[local]" : Utils.ClientLogName(client);
-#endif
+    private static string Truncate(string? value, int maxLength)
+    {
+        if (string.IsNullOrEmpty(value)) { return string.Empty; }
+        if (value.Length <= maxLength) { return value; }
 
-    private readonly record struct PendingDialog(Client? Client, int OptionCount);
+        int length = char.IsHighSurrogate(value[maxLength - 1]) ? maxLength - 1 : maxLength;
+        return value[..length];
+    }
+
+    private readonly record struct PendingDialog(Client? Client, int OptionCount, double Deadline);
 }
