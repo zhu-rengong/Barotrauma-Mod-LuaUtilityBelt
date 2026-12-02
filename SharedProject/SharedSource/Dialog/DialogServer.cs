@@ -6,8 +6,6 @@ public static class DialogServer
 {
     public const int ClosedOption = -1;
 
-    internal const int MaxOptions = 64;
-
     internal const int MaxId = ushort.MaxValue;
 
     private const int MaxQueuedResults = 256;
@@ -108,15 +106,7 @@ public static class DialogServer
         out string normalizedText, out string[] normalizedOptions)
     {
         normalizedText = text ?? string.Empty;
-
-        if (options is null || options.Length <= MaxOptions)
-        {
-            normalizedOptions = options ?? [];
-            return;
-        }
-
-        WarnThrottled($"A dialog prompt was created with {options.Length} options, only the first {MaxOptions} are used.");
-        normalizedOptions = options[..MaxOptions];
+        normalizedOptions = options ?? [];
     }
 
 #if SERVER
