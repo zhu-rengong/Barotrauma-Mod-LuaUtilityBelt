@@ -5,12 +5,14 @@ static class DialogUi
     private static readonly List<Dialog> closing = [];
 
     private static Dialog? current;
-    private static bool fadeOwned;
+    private static GameScreen? fadeScreen;
+    private static bool fadeApplied;
     private static bool initialized;
 
     public static void Init()
     {
         if (initialized) { return; }
+
         initialized = true;
         PluginServices.Hooks.RegisterHook<PluginRoundEndedDelegate>(OnRoundEnded);
         PluginServices.Hooks.RegisterHook<PluginGameModeAddToGUIUpdateListDelegate>(OnAddToGUIUpdateList);
@@ -19,7 +21,7 @@ static class DialogUi
 
     public static void Dispose()
     {
-        ReleaseAll();
+        ReleaseAll(notify: false);
         initialized = false;
     }
 
@@ -31,7 +33,7 @@ static class DialogUi
 
         DialogServer.Normalize(data.Text, data.Options, out string text, out string[] options);
 
-        bool shown = Show(text, options, data.Sprite ?? string.Empty, data.FadeToBlack,
+        bool shown = Show(id, text, options, data.Sprite ?? string.Empty, data.FadeToBlack,
             option => SendResponse(id, option));
 
         if (!shown)
@@ -40,17 +42,19 @@ static class DialogUi
         }
     }
 
-    private static void SendResponse(int id, int option)
-        => PluginServices.Network.Send(DialogNetHeader.Response, new DialogResponseData(id, option));
+    [NetworkHandler<DialogNetHeader>(DialogNetHeader.Cancel)]
+    public static void OnCancel(DialogCancelData data) => Cancel(data.Id);
 
-    public static bool Show(string text, string[] options, string sprite, bool fadeToBlack, Action<int> reply)
+    public static bool Show(int id, string text, string[] options, string sprite, bool fadeToBlack, Action<int> reply)
     {
         if (Screen.Selected is not GameScreen) { return false; }
+        if (GameMain.GameSession?.GameMode is null) { return false; }
+        if (GUI.InputBlockingMenuOpen || ConversationAction.IsDialogOpen) { return false; }
 
-        DismissCurrent();
+        Dismiss(DialogServer.ClosedOption);
 
         DialogView view = DialogView.Create(text, options, sprite);
-        var dialog = new Dialog(view, fadeToBlack, reply);
+        var dialog = new Dialog(id, view, fadeToBlack, reply);
 
         for (int i = 0; i < view.Buttons.Count; i++)
         {
@@ -68,40 +72,17 @@ static class DialogUi
         return true;
     }
 
-    public static void CloseAll()
+    public static void Cancel(int id)
     {
-        if (current is { } active)
-        {
-            current = null;
-            active.View.DisableInput();
-            closing.Add(active);
-            active.Dismiss();
-        }
+        if (current is not { } dialog || dialog.Id != id) { return; }
 
-        foreach (Dialog dialog in closing)
-        {
-            dialog.Dismiss();
-        }
-
-        SyncFadeToBlack();
+        Dismiss(null);
     }
 
-    private static void ReleaseAll()
-    {
-        current?.View.DisableInput();
-        current?.View.Detach();
-        current = null;
+    private static void SendResponse(int id, int option)
+        => PluginServices.Network.Send(DialogNetHeader.Response, new DialogResponseData(id, option));
 
-        foreach (Dialog dialog in closing)
-        {
-            dialog.View.Detach();
-        }
-
-        closing.Clear();
-        SyncFadeToBlack();
-    }
-
-    private static void OnRoundEnded(GameSession session) => CloseAll();
+    private static void OnRoundEnded(GameSession session) => ReleaseAll();
 
     private static void OnAddToGUIUpdateList(GameMode mode)
     {
@@ -110,6 +91,7 @@ static class DialogUi
         foreach (Dialog dialog in closing)
         {
             if (dialog.View.Removed) { continue; }
+
             dialog.View.MessageBox.AddToGUIUpdateList();
         }
     }
@@ -118,7 +100,7 @@ static class DialogUi
     {
         if (current is null && closing.Count == 0) { return; }
 
-        if (Screen.Selected is not GameScreen)
+        if (Screen.Selected is not GameScreen || GUI.DisableHUD || ConversationAction.IsDialogOpen)
         {
             ReleaseAll();
             return;
@@ -168,41 +150,79 @@ static class DialogUi
         dialog.ScheduleClose(Dialog.ConsumeDelay);
     }
 
-    private static void DismissCurrent()
+    private static void Dismiss(int? option)
     {
         if (current is not { } dialog) { return; }
 
         current = null;
         dialog.View.DisableInput();
         closing.Add(dialog);
-        dialog.Reply(DialogServer.ClosedOption);
-        dialog.CloseNow();
+
+        if (option is { } selected)
+        {
+            dialog.Reply(selected);
+            dialog.CloseNow();
+        }
+        else
+        {
+            dialog.Dismiss();
+        }
+
+        SyncFadeToBlack();
+    }
+
+    private static void ReleaseAll(bool notify = true)
+    {
+        Dismiss(notify ? DialogServer.ClosedOption : null);
+
+        foreach (Dialog dialog in closing)
+        {
+            dialog.View.Detach();
+        }
+
+        closing.Clear();
         SyncFadeToBlack();
     }
 
     private static void SyncFadeToBlack()
     {
-        if ((Screen.Selected as GameScreen ?? GameMain.GameScreen) is not { } gameScreen) { return; }
+        if (current is not { FadeToBlack: true } || Screen.Selected is not GameScreen gameScreen)
+        {
+            ReleaseFade();
+            return;
+        }
 
-        if (current is { FadeToBlack: true })
-        {
-            gameScreen.ForceFadeToBlack = true;
-            fadeOwned = true;
-        }
-        else if (fadeOwned)
-        {
-            gameScreen.ForceFadeToBlack = false;
-            fadeOwned = false;
-        }
+        if (fadeScreen == gameScreen) { return; }
+
+        ReleaseFade();
+
+        fadeScreen = gameScreen;
+        fadeApplied = !gameScreen.ForceFadeToBlack;
+        gameScreen.ForceFadeToBlack = true;
     }
 
-    private sealed class Dialog(DialogView view, bool fadeToBlack, Action<int> reply)
+    private static void ReleaseFade()
+    {
+        if (fadeScreen is not { } gameScreen) { return; }
+
+        if (fadeApplied)
+        {
+            gameScreen.ForceFadeToBlack = false;
+        }
+
+        fadeScreen = null;
+        fadeApplied = false;
+    }
+
+    private sealed class Dialog(int id, DialogView view, bool fadeToBlack, Action<int> reply)
     {
         public const double ConsumeDelay = 0.6;
 
         public const double LingerTimeout = 5.0;
 
         private Action<int>? pendingReply = reply;
+
+        public int Id { get; } = id;
 
         public DialogView View { get; } = view;
 

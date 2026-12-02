@@ -27,12 +27,21 @@ end)
 ---@param callback? fun(option:integer, client:Barotrauma.Networking.Client)
 ---@param sprite? string
 ---@param fadeToBlack? boolean
+---@return integer? id
 function dialog.prompt(msg, options, client, callback, sprite, fadeToBlack)
     local id = DialogServer.Show(client, msg or "", options or {}, sprite or "", fadeToBlack == true)
-    if id == 0 then return end
+    if id == 0 then return nil end
     if type(callback) == "function" then
         callbacks[id] = callback
     end
+    return id
+end
+
+---@param id integer
+---@return boolean cancelled
+function dialog.cancel(id)
+    callbacks[id] = nil
+    return DialogServer.Cancel(id)
 end
 
 return dialog

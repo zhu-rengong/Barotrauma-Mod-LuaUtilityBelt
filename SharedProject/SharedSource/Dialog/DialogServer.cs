@@ -6,27 +6,25 @@ public static class DialogServer
 {
     public const int ClosedOption = -1;
 
+    internal const int MaxOptions = 64;
+
     internal const int MaxId = ushort.MaxValue;
+
+    private const int MaxQueuedResults = 256;
 
     private const double ResponseTimeout = 180.0;
 
     private const double SweepInterval = 1.0;
 
-#if SERVER
-    private const double OwnershipWarningInterval = 5.0;
-
-    private static double lastOwnershipWarningTime = double.NegativeInfinity;
-#endif
-
-    private static double lastSweepTime;
+    private const double WarningInterval = 5.0;
 
     private static readonly Dictionary<int, PendingDialog> pending = [];
     private static readonly Queue<DialogResult> results = [];
     private static int lastId;
 
-#if CLIENT
-    private static bool warnedAboutMultiplayerPrompt;
-#endif
+    private static double lastSweepTime;
+
+    private static double lastWarningTime = double.NegativeInfinity;
 
     public static void Init()
     {
@@ -45,46 +43,80 @@ public static class DialogServer
 #if CLIENT
         if (!GameMain.IsSingleplayer)
         {
-            if (!warnedAboutMultiplayerPrompt)
-            {
-                warnedAboutMultiplayerPrompt = true;
-                DebugConsole.AddWarning("Dialog prompts are requested on a multiplayer client, where only the server can show them. The request was ignored.");
-            }
+            WarnThrottled("Dialog prompts are requested on a multiplayer client, where only the server can show them. The request was ignored.");
             return 0;
         }
 #else
-        if (client?.Connection is not { Status: NetworkConnectionStatus.Connected }) { return 0; }
-        if (GameMain.Server is not { } server || !server.ConnectedClients.Contains(client)) { return 0; }
+        if (client is null)
+        {
+            Warn("A dialog prompt was requested without a client, so there is nobody to show it to.");
+            return 0;
+        }
+
+        if (client.Connection is not { Status: NetworkConnectionStatus.Connected })
+        {
+            Warn($"A dialog prompt was requested for {client.Name}, who is not connected.");
+            return 0;
+        }
+
+        if (GameMain.Server is not { } server || !server.ConnectedClients.Contains(client))
+        {
+            Warn($"A dialog prompt was requested for {client.Name}, who is not a connected client of this server.");
+            return 0;
+        }
 #endif
 
         Normalize(text, options, out string normalizedText, out string[] normalizedOptions);
         string normalizedSprite = sprite ?? string.Empty;
 
-#if CLIENT
-        if (!TryNextId(out int localId)) { return 0; }
-
-        pending[localId] = new PendingDialog(null, normalizedOptions.Length, Timing.TotalTime + ResponseTimeout);
-        if (!DialogUi.Show(normalizedText, normalizedOptions, normalizedSprite, fadeToBlack, option => Complete(localId, option, null)))
-        {
-            pending.Remove(localId);
-            return 0;
-        }
-
-        return localId;
-#else
         if (!TryNextId(out int id)) { return 0; }
 
+#if CLIENT
+        pending[id] = new PendingDialog(null, normalizedOptions.Length, Timing.TotalTime + ResponseTimeout);
+
+        if (!DialogUi.Show(id, normalizedText, normalizedOptions, normalizedSprite, fadeToBlack, option => Complete(id, option, null)))
+        {
+            pending.Remove(id);
+            return 0;
+        }
+#else
         pending[id] = new PendingDialog(client, normalizedOptions.Length, Timing.TotalTime + ResponseTimeout);
         PluginServices.Network.SendToClient(client, DialogNetHeader.Request, new DialogRequestData(id, normalizedText, normalizedOptions, normalizedSprite, fadeToBlack));
-        return id;
 #endif
+
+        return id;
+    }
+
+    public static bool Cancel(int id)
+    {
+        if (!pending.Remove(id, out PendingDialog entry)) { return false; }
+
+#if CLIENT
+        DialogUi.Cancel(id);
+#else
+        if (entry.Client is { } client)
+        {
+            PluginServices.Network.SendToClient(client, DialogNetHeader.Cancel, new DialogCancelData(id));
+        }
+#endif
+
+        Emit(id, entry, ClosedOption, entry.Client);
+        return true;
     }
 
     internal static void Normalize(string? text, string[]? options,
         out string normalizedText, out string[] normalizedOptions)
     {
         normalizedText = text ?? string.Empty;
-        normalizedOptions = options ?? [];
+
+        if (options is null || options.Length <= MaxOptions)
+        {
+            normalizedOptions = options ?? [];
+            return;
+        }
+
+        WarnThrottled($"A dialog prompt was created with {options.Length} options, only the first {MaxOptions} are used.");
+        normalizedOptions = options[..MaxOptions];
     }
 
 #if SERVER
@@ -95,11 +127,7 @@ public static class DialogServer
 
         if (entry.Client != client)
         {
-            if (Timing.TotalTime >= lastOwnershipWarningTime + OwnershipWarningInterval)
-            {
-                lastOwnershipWarningTime = Timing.TotalTime;
-                DebugConsole.AddWarning($"Discarded dialog response {data.Id} because it was sent by {Utils.ClientLogName(client)} instead of {DescribeOwner(entry.Client)}.");
-            }
+            WarnThrottled($"Discarded dialog response {data.Id} because it was sent by {client.Name} instead of {DescribeOwner(entry.Client)}.");
             return;
         }
 
@@ -118,8 +146,14 @@ public static class DialogServer
     {
         if (option != ClosedOption && (option < 0 || option >= entry.OptionCount))
         {
-            DebugConsole.AddWarning($"Dialog response {id} reported an out of range option ({option}, options: {entry.OptionCount}). Reporting the dialog as dismissed.");
+            Warn($"Dialog response {id} reported an out of range option ({option}, options: {entry.OptionCount}). Reporting the dialog as dismissed.");
             option = ClosedOption;
+        }
+
+        if (results.Count >= MaxQueuedResults)
+        {
+            results.Dequeue();
+            WarnThrottled($"More than {MaxQueuedResults} dialog results are waiting to be polled, the oldest one was dropped.");
         }
 
         results.Enqueue(new DialogResult(id, option, client));
@@ -146,8 +180,7 @@ public static class DialogServer
 
         foreach (int id in expired)
         {
-            if (!pending.Remove(id, out PendingDialog entry)) { continue; }
-            Emit(id, entry, ClosedOption, entry.Client);
+            Cancel(id);
         }
     }
 
@@ -167,8 +200,18 @@ public static class DialogServer
     }
 
     private static string DescribeOwner(Client? client)
-        => client is null ? "[local]" : Utils.ClientLogName(client);
+        => client?.Name ?? "[local]";
 #endif
+
+    private static void Warn(string message) => DebugConsole.AddWarning(message);
+
+    private static void WarnThrottled(string message)
+    {
+        if (Timing.TotalTime < lastWarningTime + WarningInterval) { return; }
+
+        lastWarningTime = Timing.TotalTime;
+        DebugConsole.AddWarning(message);
+    }
 
     private static bool TryNextId(out int id)
     {

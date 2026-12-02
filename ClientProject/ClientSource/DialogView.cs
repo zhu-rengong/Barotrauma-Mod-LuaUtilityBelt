@@ -21,7 +21,9 @@ sealed class DialogView(GUIMessageBox messageBox, GUITextBlock textBlock, List<G
     public static DialogView Create(string text, string[] options, string sprite)
     {
         bool isDismissOnly = options.Length == 0;
-        string[] labels = isDismissOnly ? ["Close"] : options;
+        LocalizedString[] labels = isDismissOnly
+            ? [TextManager.Get("Close")]
+            : [.. options.Select(static o => TextManager.Get(o).Fallback(o))];
 
         var messageBox = new GUIMessageBox(string.Empty, string.Empty, Array.Empty<LocalizedString>(),
             relativeSize: RelativeSize, minSize: MinSize,
@@ -61,7 +63,7 @@ sealed class DialogView(GUIMessageBox messageBox, GUITextBlock textBlock, List<G
         {
             if (button.UserData is int option && option == selected)
             {
-                button.Selected = true;
+                button.ExternalHighlight = true;
             }
             else
             {
@@ -100,7 +102,7 @@ sealed class DialogView(GUIMessageBox messageBox, GUITextBlock textBlock, List<G
         }
     }
 
-    private static (List<GUIButton> Buttons, GUITextBlock TextBlock) CreateConversation(GUIListBox parentBox, string text, string[] labels, bool isDismissOnly)
+    private static (List<GUIButton> Buttons, GUITextBlock TextBlock) CreateConversation(GUIListBox parentBox, string text, LocalizedString[] labels, bool isDismissOnly)
     {
         var content = new GUILayoutGroup(new RectTransform(Vector2.One, parentBox.Content.RectTransform), childAnchor: Anchor.TopLeft, isHorizontal: true)
         {
@@ -121,10 +123,9 @@ sealed class DialogView(GUIMessageBox messageBox, GUITextBlock textBlock, List<G
         };
 
         List<GUIButton> buttons = [];
-        foreach (string label in labels)
+        foreach (LocalizedString label in labels)
         {
-            LocalizedString labelText = TextManager.Get(label).Fallback(label);
-            var button = new GUIButton(new RectTransform(new Vector2(0.9f, 0.01f), textContent.RectTransform), labelText, style: "ListBoxElement");
+            var button = new GUIButton(new RectTransform(new Vector2(0.9f, 0.01f), textContent.RectTransform), label, style: "ListBoxElement");
             button.TextBlock.TextAlignment = Alignment.CenterLeft;
             button.TextColor = button.HoverTextColor = isDismissOnly ? GUIStyle.TextColorDim : GUIStyle.Green;
             button.TextBlock.Wrap = true;
