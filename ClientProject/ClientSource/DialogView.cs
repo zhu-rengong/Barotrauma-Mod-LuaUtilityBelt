@@ -125,10 +125,11 @@ sealed class DialogView(GUIMessageBox messageBox, GUITextBlock textBlock, List<G
         List<GUIButton> buttons = [];
         foreach (LocalizedString label in labels)
         {
-            var button = new GUIButton(new RectTransform(new Vector2(0.9f, 0.01f), textContent.RectTransform), label, style: "ListBoxElement");
+            var button = new GUIButton(new RectTransform(new Vector2(1.0f, 0.01f), textContent.RectTransform), label, style: "ListBoxElement");
             button.TextBlock.TextAlignment = Alignment.CenterLeft;
-            button.TextColor = button.HoverTextColor = isDismissOnly ? GUIStyle.TextColorDim : GUIStyle.Green;
             button.TextBlock.Wrap = true;
+            button.TextColor = isDismissOnly ? GUIStyle.TextColorDim : GUIStyle.Green;
+
             buttons.Add(button);
         }
 
