@@ -8,13 +8,7 @@ public static class DialogServer
 
     internal const int MaxId = ushort.MaxValue;
 
-    internal const int MaxTextLength = 2048;
-
-    internal const int MaxOptionLength = 128;
-
-    internal const int MaxSpriteLength = 128;
-
-    internal const int MaxOptions = 32;
+    internal const int MaxOptions = 256;
 
     private const double ResponseTimeout = 180.0;
 
@@ -65,11 +59,13 @@ public static class DialogServer
         if (GameMain.Server is not { } server || !server.ConnectedClients.Contains(client)) { return 0; }
 #endif
 
-        if (!TryNormalize(text, options, sprite, out string normalizedText, out string[] normalizedOptions, out string normalizedSprite))
+        if (!TryNormalize(text, options, out string normalizedText, out string[] normalizedOptions))
         {
-            DebugConsole.AddWarning($"Dialog prompt rejected: option count exceeds the limit of {MaxOptions}.");
+            DebugConsole.AddWarning($"Dialog prompt rejected: {(options?.Length ?? 0)} options exceed the limit of {MaxOptions}.");
             return 0;
         }
+
+        string normalizedSprite = sprite ?? string.Empty;
 
 #if CLIENT
         if (!TryNextId(out int localId)) { return 0; }
@@ -91,21 +87,13 @@ public static class DialogServer
 #endif
     }
 
-    internal static bool TryNormalize(string? text, string[]? options, string? sprite,
-        out string normalizedText, out string[] normalizedOptions, out string normalizedSprite)
+    internal static bool TryNormalize(string? text, string[]? options,
+        out string normalizedText, out string[] normalizedOptions)
     {
-        normalizedText = Truncate(text, MaxTextLength);
-        normalizedSprite = Truncate(sprite, MaxSpriteLength);
+        normalizedText = text ?? string.Empty;
+        normalizedOptions = options ?? [];
 
-        string[] source = options ?? [];
-        if (source.Length > MaxOptions)
-        {
-            normalizedOptions = [];
-            return false;
-        }
-
-        normalizedOptions = source.Select(static option => Truncate(option, MaxOptionLength)).ToArray();
-        return true;
+        return normalizedOptions.Length <= MaxOptions;
     }
 
 #if SERVER
@@ -206,15 +194,6 @@ public static class DialogServer
         DebugConsole.ThrowError("Failed to allocate an id for a dialog prompt: all ids are in use.");
         id = 0;
         return false;
-    }
-
-    private static string Truncate(string? value, int maxLength)
-    {
-        if (string.IsNullOrEmpty(value)) { return string.Empty; }
-        if (value.Length <= maxLength) { return value; }
-
-        int length = char.IsHighSurrogate(value[maxLength - 1]) ? maxLength - 1 : maxLength;
-        return value[..length];
     }
 
     private readonly record struct PendingDialog(Client? Client, int OptionCount, double Deadline);

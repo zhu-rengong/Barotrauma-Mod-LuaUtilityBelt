@@ -29,14 +29,14 @@ static class DialogUi
         int id = data.Id;
         if (id < 1) { return; }
 
-        if (!DialogServer.TryNormalize(data.Text, data.Options, data.Sprite,
-            out string text, out string[] options, out string sprite))
+        if (!DialogServer.TryNormalize(data.Text, data.Options, out string text, out string[] options))
         {
             SendResponse(id, DialogServer.ClosedOption);
             return;
         }
 
-        bool shown = Show(text, options, sprite, data.FadeToBlack, option => SendResponse(id, option));
+        bool shown = Show(text, options, data.Sprite ?? string.Empty, data.FadeToBlack,
+            option => SendResponse(id, option));
 
         if (!shown)
         {
