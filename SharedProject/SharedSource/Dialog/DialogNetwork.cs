@@ -10,7 +10,7 @@ public enum DialogNetHeader
 [NetworkSerialize]
 public readonly struct DialogRequestData : INetSerializableStruct
 {
-    [NetworkSerialize(MinValueInt = 1, MaxValueInt = DialogServer.MaxId)]
+    [NetworkSerialize]
     public readonly int Id;
 
     [NetworkSerialize]
@@ -38,7 +38,7 @@ public readonly struct DialogRequestData : INetSerializableStruct
 [NetworkSerialize]
 public readonly struct DialogCancelData : INetSerializableStruct
 {
-    [NetworkSerialize(MinValueInt = 1, MaxValueInt = DialogServer.MaxId)]
+    [NetworkSerialize]
     public readonly int Id;
 
     public DialogCancelData(int id)
@@ -50,7 +50,7 @@ public readonly struct DialogCancelData : INetSerializableStruct
 [NetworkSerialize]
 public readonly struct DialogResponseData : INetSerializableStruct
 {
-    [NetworkSerialize(MinValueInt = 1, MaxValueInt = DialogServer.MaxId)]
+    [NetworkSerialize]
     public readonly int Id;
 
     [NetworkSerialize]

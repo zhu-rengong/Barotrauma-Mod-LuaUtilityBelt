@@ -6,10 +6,6 @@ public static class DialogServer
 {
     public const int ClosedOption = -1;
 
-    internal const int MaxId = ushort.MaxValue;
-
-    private const int MaxQueuedResults = 256;
-
     private const double ResponseTimeout = 180.0;
 
     private const double SweepInterval = 1.0;
@@ -67,7 +63,7 @@ public static class DialogServer
         Normalize(text, options, out string normalizedText, out string[] normalizedOptions);
         string normalizedSprite = sprite ?? string.Empty;
 
-        if (!TryNextId(out int id)) { return 0; }
+        int id = NextId();
 
 #if CLIENT
         pending[id] = new PendingDialog(null, normalizedOptions.Length, Timing.TotalTime + ResponseTimeout);
@@ -140,12 +136,6 @@ public static class DialogServer
             option = ClosedOption;
         }
 
-        if (results.Count >= MaxQueuedResults)
-        {
-            results.Dequeue();
-            WarnThrottled($"More than {MaxQueuedResults} dialog results are waiting to be polled, the oldest one was dropped.");
-        }
-
         results.Enqueue(new DialogResult(id, option, client));
     }
 
@@ -203,21 +193,13 @@ public static class DialogServer
         DebugConsole.AddWarning(message);
     }
 
-    private static bool TryNextId(out int id)
+    private static int NextId()
     {
-        for (int attempt = 0; attempt <= MaxId; attempt++)
+        while (true)
         {
-            lastId = lastId >= MaxId ? 1 : lastId + 1;
-            if (!pending.ContainsKey(lastId))
-            {
-                id = lastId;
-                return true;
-            }
+            lastId = lastId == int.MaxValue ? 1 : lastId + 1;
+            if (!pending.ContainsKey(lastId)) { return lastId; }
         }
-
-        DebugConsole.ThrowError("Failed to allocate an id for a dialog prompt: all ids are in use.");
-        id = 0;
-        return false;
     }
 
     private readonly record struct PendingDialog(Client? Client, int OptionCount, double Deadline);
