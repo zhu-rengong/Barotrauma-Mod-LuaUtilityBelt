@@ -8,7 +8,7 @@ public static class DialogServer
 
     private const int MaxId = ushort.MaxValue;
 
-    private static readonly Dictionary<int, (Client? Client, int OptionCount)> pending = [];
+    private static readonly Dictionary<int, PendingDialog> pending = [];
     private static readonly Queue<DialogResult> results = [];
     private static int lastId;
 
@@ -29,9 +29,9 @@ public static class DialogServer
 
     public static int Show(Client? client, string text, string[] options, string sprite, bool fadeToBlack)
     {
+        text ??= "";
         options ??= [];
         sprite ??= "";
-        text ??= "";
 
 #if CLIENT
         if (!GameMain.IsSingleplayer)
@@ -44,18 +44,22 @@ public static class DialogServer
             return 0;
         }
 
-        if (Screen.Selected is not GameScreen) { return 0; }
+        if (!TryNextId(out int localId)) { return 0; }
 
-        int localId = NextId();
-        pending[localId] = (null, options.Length);
-        int capturedId = localId;
-        DialogUi.Show(text, options, sprite, fadeToBlack, option => Complete(capturedId, option, null));
+        pending[localId] = new PendingDialog(null, options.Length);
+        if (!DialogUi.Show(text, options, sprite, fadeToBlack, option => Complete(localId, option, null)))
+        {
+            pending.Remove(localId);
+            return 0;
+        }
+
         return localId;
 #else
         if (client?.Connection is null) { return 0; }
 
-        int id = NextId();
-        pending[id] = (client, options.Length);
+        if (!TryNextId(out int id)) { return 0; }
+
+        pending[id] = new PendingDialog(client, options.Length);
         PluginServices.Network.SendToClient(client, DialogNetHeader.Request, new DialogRequestData(id, text, options, sprite, fadeToBlack));
         return id;
 #endif
@@ -65,11 +69,11 @@ public static class DialogServer
     [NetworkHandler<DialogNetHeader>(DialogNetHeader.Response)]
     public static void OnResponse(DialogResponseData data, Client client)
     {
-        if (!pending.TryGetValue(data.Id, out (Client? Client, int OptionCount) entry)) { return; }
+        if (!pending.TryGetValue(data.Id, out PendingDialog entry)) { return; }
 
         if (entry.Client != client)
         {
-            DebugConsole.AddWarning($"Discarded dialog response {data.Id} because it was sent by {ClientLogName(client)} instead of {ClientLogName(entry.Client)}.");
+            DebugConsole.AddWarning($"Discarded dialog response {data.Id} because it was sent by {Utils.ClientLogName(client)} instead of {DescribeOwner(entry.Client)}.");
             return;
         }
 
@@ -79,15 +83,14 @@ public static class DialogServer
 
     private static void Complete(int id, int option, Client? client)
     {
-        if (!pending.TryGetValue(id, out (Client? Client, int OptionCount) entry)) { return; }
+        if (!pending.Remove(id, out PendingDialog entry)) { return; }
 
         if (option != ClosedOption && (option < 0 || option >= entry.OptionCount))
         {
-            DebugConsole.AddWarning($"Discarded dialog response {id} with an out of range option ({option}, options: {entry.OptionCount}).");
-            return;
+            DebugConsole.AddWarning($"Dialog response {id} reported an out of range option ({option}, options: {entry.OptionCount}). Reporting the dialog as dismissed.");
+            option = ClosedOption;
         }
 
-        pending.Remove(id);
         results.Enqueue(new DialogResult(id, option, client));
     }
 
@@ -101,33 +104,39 @@ public static class DialogServer
     private static void OnClientDisconnected(Client client)
     {
         List<int> owned = [];
-        foreach ((int id, (Client? Client, int OptionCount) entry) in pending)
+        foreach ((int id, PendingDialog entry) in pending)
         {
             if (entry.Client == client) { owned.Add(id); }
         }
 
         foreach (int id in owned)
         {
-            pending.Remove(id);
-            results.Enqueue(new DialogResult(id, ClosedOption, client));
+            Complete(id, ClosedOption, client);
         }
     }
 #endif
 
-    private static int NextId()
+    private static bool TryNextId(out int id)
     {
         for (int attempt = 0; attempt <= MaxId; attempt++)
         {
             lastId = lastId >= MaxId ? 1 : lastId + 1;
-            if (!pending.ContainsKey(lastId)) { return lastId; }
+            if (!pending.ContainsKey(lastId))
+            {
+                id = lastId;
+                return true;
+            }
         }
 
         DebugConsole.ThrowError("Failed to allocate an id for a dialog prompt: all ids are in use.");
-        return 0;
+        id = 0;
+        return false;
     }
 
 #if SERVER
-    private static string ClientLogName(Client? client)
-        => client is null ? "[null]" : NetworkMember.ClientLogName(client) ?? client.Name ?? "[unknown]";
+    private static string DescribeOwner(Client? client)
+        => client is null ? "[local]" : Utils.ClientLogName(client);
 #endif
+
+    private readonly record struct PendingDialog(Client? Client, int OptionCount);
 }

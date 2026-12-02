@@ -2,17 +2,16 @@ local DialogServer = require "utilbelt.csharpmodule.Shared.DialogServer"
 
 local dialog = {}
 
----@type { [integer]: Barotrauma.Networking.Client? }
+---@type table<integer, fun(option:integer, client:Barotrauma.Networking.Client)>
 local callbacks = {}
 
 Hook.Add("think", "utilbelt.dialog", function()
-    if next(callbacks) == nil then return end
     while true do
         local result = DialogServer.Poll()
         if result == nil then return end
         local callback = callbacks[result.Id]
         callbacks[result.Id] = nil
-        if type(callback) == "function" then
+        if callback ~= nil then
             callback(result.Option, result.Client)
         end
     end
@@ -31,7 +30,9 @@ end)
 function dialog.prompt(msg, options, client, callback, sprite, fadeToBlack)
     local id = DialogServer.Show(client, msg or "", options or {}, sprite or "", fadeToBlack == true)
     if id == 0 then return end
-    callbacks[id] = callback
+    if type(callback) == "function" then
+        callbacks[id] = callback
+    end
 end
 
 return dialog
