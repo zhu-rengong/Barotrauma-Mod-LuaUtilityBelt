@@ -2,28 +2,22 @@ using Microsoft.Xna.Framework;
 
 namespace LuaUtilityBelt;
 
-sealed class DialogView(GUIMessageBox messageBox, GUITextBlock textBlock, List<GUIButton> buttons, bool isDismissOnly)
+sealed class DialogView(GUIMessageBox messageBox, GUITextBlock textBlock, List<GUIButton> buttons, bool dismissOnly)
 {
     private static readonly Vector2 RelativeSize = new(0.3f, 0.33f);
     private static readonly Point MinSize = new(512, 256);
     private static readonly Color DimmedColor = Color.DarkGray * 0.8f;
 
-    public GUIMessageBox MessageBox { get; } = messageBox;
+    public bool Closed => messageBox.Closed;
 
-    public GUITextBlock TextBlock { get; } = textBlock;
-
-    public List<GUIButton> Buttons { get; } = buttons;
-
-    public bool IsDismissOnly { get; } = isDismissOnly;
-
-    public bool Removed => MessageBox.RectTransform.Parent is null;
+    public bool Removed => messageBox.RectTransform.Parent is null;
 
     public static DialogView Create(string text, string[] options, string sprite)
     {
-        bool isDismissOnly = options.Length == 0;
-        LocalizedString[] labels = isDismissOnly
+        bool dismissOnly = options.Length == 0;
+        LocalizedString[] labels = dismissOnly
             ? [TextManager.Get("Close")]
-            : [.. options.Select(static o => TextManager.Get(o).Fallback(o))];
+            : [.. options.Select(static option => TextManager.Get(option).Fallback(option))];
 
         var messageBox = new GUIMessageBox(string.Empty, string.Empty, Array.Empty<LocalizedString>(),
             relativeSize: RelativeSize, minSize: MinSize,
@@ -40,9 +34,7 @@ sealed class DialogView(GUIMessageBox messageBox, GUITextBlock textBlock, List<G
             HoverCursor = CursorState.Default
         };
 
-        (List<GUIButton> buttons, GUITextBlock textBlock) = CreateConversation(listBox, text, labels, isDismissOnly);
-
-        RecalculateLastMessage(listBox);
+        (List<GUIButton> buttons, GUITextBlock textBlock) = BuildConversation(listBox, text, labels, dismissOnly);
 
         messageBox.InnerFrame.RectTransform.MinSize = new Point(0, Math.Max(listBox.RectTransform.MinSize.Y + padding * 2, (int)(100 * GUI.yScale)));
 
@@ -52,16 +44,32 @@ sealed class DialogView(GUIMessageBox messageBox, GUITextBlock textBlock, List<G
         };
         shadow.SetAsFirstChild();
 
-        return new DialogView(messageBox, textBlock, buttons, isDismissOnly);
+        return new DialogView(messageBox, textBlock, buttons, dismissOnly);
     }
 
-    public void Dim(int selected)
+    public void Bind(Action<GUIButton, int> choose)
     {
-        TextBlock.OverrideTextColor(DimmedColor);
-
-        foreach (GUIButton button in Buttons)
+        for (int i = 0; i < buttons.Count; i++)
         {
-            if (button.UserData is int option && option == selected)
+            int option = dismissOnly ? DialogServer.ClosedOption : i;
+            GUIButton button = buttons[i];
+            button.OnClicked = (_, _) =>
+            {
+                choose(button, option);
+                return true;
+            };
+        }
+    }
+
+    public void AddToGUIUpdateList() => messageBox.AddToGUIUpdateList();
+
+    public void Dim(GUIButton? selected)
+    {
+        textBlock.OverrideTextColor(DimmedColor);
+
+        foreach (GUIButton button in buttons)
+        {
+            if (button == selected)
             {
                 button.ExternalHighlight = true;
             }
@@ -74,37 +82,30 @@ sealed class DialogView(GUIMessageBox messageBox, GUITextBlock textBlock, List<G
 
     public void DisableInput()
     {
-        MessageBox.CanBeFocused = false;
-
-        foreach (GUIComponent child in MessageBox.GetAllChildren())
+        foreach (GUIComponent child in messageBox.GetAllChildren())
         {
             child.CanBeFocused = false;
         }
     }
 
-    public void Close() => MessageBox.Close();
+    public void Close() => messageBox.Close();
 
     public void Detach()
     {
-        foreach (GUIButton button in Buttons)
+        foreach (GUIButton button in buttons)
         {
             button.OnClicked = null;
-            button.UserData = null;
         }
 
-        MessageBox.Close();
-        MessageBox.RemoveFromGUIUpdateList();
-        GUIMessageBox.MessageBoxes.Remove(MessageBox);
-
-        if (MessageBox.RectTransform.Parent is not null)
-        {
-            MessageBox.RectTransform.Parent = null;
-        }
+        messageBox.Close();
+        messageBox.RemoveFromGUIUpdateList();
+        GUIMessageBox.MessageBoxes.Remove(messageBox);
+        messageBox.RectTransform.Parent = null;
     }
 
-    private static (List<GUIButton> Buttons, GUITextBlock TextBlock) CreateConversation(GUIListBox parentBox, string text, LocalizedString[] labels, bool isDismissOnly)
+    private static (List<GUIButton> Buttons, GUITextBlock TextBlock) BuildConversation(GUIListBox listBox, string text, LocalizedString[] labels, bool dismissOnly)
     {
-        var content = new GUILayoutGroup(new RectTransform(Vector2.One, parentBox.Content.RectTransform), childAnchor: Anchor.TopLeft, isHorizontal: true)
+        var content = new GUILayoutGroup(new RectTransform(Vector2.One, listBox.Content.RectTransform), childAnchor: Anchor.TopLeft, isHorizontal: true)
         {
             Stretch = true,
             CanBeFocused = true,
@@ -117,7 +118,7 @@ sealed class DialogView(GUIMessageBox messageBox, GUITextBlock textBlock, List<G
         };
 
         LocalizedString translatedText = TextManager.ParseInputTypes(text.Replace("\\n", "\n", StringComparison.Ordinal));
-        var textBlock = new GUITextBlock(new RectTransform(new Vector2(1.0f, 0.0f), textContent.RectTransform), RichString.Rich(translatedText), wrap: true)
+        var textBlock = new GUITextBlock(new RectTransform(new Vector2(1.0f, 0f), textContent.RectTransform), RichString.Rich(translatedText), wrap: true)
         {
             AlwaysOverrideCursor = true
         };
@@ -128,7 +129,7 @@ sealed class DialogView(GUIMessageBox messageBox, GUITextBlock textBlock, List<G
             var button = new GUIButton(new RectTransform(new Vector2(1.0f, 0.01f), textContent.RectTransform), label, style: "ListBoxElement");
             button.TextBlock.TextAlignment = Alignment.CenterLeft;
             button.TextBlock.Wrap = true;
-            button.TextColor = isDismissOnly ? GUIStyle.TextColorDim : GUIStyle.Green;
+            button.TextColor = dismissOnly ? GUIStyle.TextColorDim : GUIStyle.Green;
 
             buttons.Add(button);
         }
@@ -145,35 +146,24 @@ sealed class DialogView(GUIMessageBox messageBox, GUITextBlock textBlock, List<G
             button.RectTransform.MinSize = new Point(0, (int)(button.TextBlock.Rect.Height * 1.2f));
         }
 
-        textContent.RectTransform.MinSize = new Point(0, textContent.Children.Sum(c => c.Rect.Height + textContent.AbsoluteSpacing) + GUI.IntScale(16));
+        textContent.RectTransform.MinSize = new Point(0, textContent.Children.Sum(child => child.Rect.Height + textContent.AbsoluteSpacing) + GUI.IntScale(16));
         content.RectTransform.MinSize = textContent.RectTransform.MinSize;
 
         textBlock.CalculateHeightFromText();
         textBlock.TextAlignment = Alignment.TopLeft;
 
-        return (buttons, textBlock);
-    }
-
-    private static void RecalculateLastMessage(GUIListBox conversationList)
-    {
-        if (conversationList.Content.Children.LastOrDefault() is not GUILayoutGroup lastElement) { return; }
-
-        if (lastElement.GetChild<GUILayoutGroup>() is { } textLayout)
+        if (content.Rect.Size.Y < textContent.Rect.Size.Y)
         {
-            if (lastElement.Rect.Size.Y < textLayout.Rect.Size.Y)
-            {
-                lastElement.RectTransform.MinSize = textLayout.Rect.Size;
-            }
-
-            int textHeight = textLayout.Children.Sum(c => c.Rect.Height);
-            textLayout.RectTransform.MaxSize = new Point(lastElement.RectTransform.MaxSize.X, textHeight);
-            textLayout.Recalculate();
+            content.RectTransform.MinSize = textContent.Rect.Size;
         }
 
-        int sumHeight = lastElement.Children.Sum(c => c.Rect.Height);
-        lastElement.RectTransform.MaxSize = new Point(lastElement.RectTransform.MaxSize.X, sumHeight);
-        lastElement.Recalculate();
-        conversationList.RecalculateChildren();
-        conversationList.UpdateScrollBarSize();
+        textContent.RectTransform.MaxSize = new Point(content.RectTransform.MaxSize.X, textContent.Children.Sum(child => child.Rect.Height));
+        textContent.Recalculate();
+        content.RectTransform.MaxSize = new Point(content.RectTransform.MaxSize.X, content.Children.Sum(child => child.Rect.Height));
+        content.Recalculate();
+        listBox.RecalculateChildren();
+        listBox.UpdateScrollBarSize();
+
+        return (buttons, textBlock);
     }
 }

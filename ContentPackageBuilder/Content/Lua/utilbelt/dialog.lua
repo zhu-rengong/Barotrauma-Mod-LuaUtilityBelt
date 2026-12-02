@@ -29,9 +29,9 @@ end)
 ---@param fadeToBlack? boolean
 ---@return integer? id
 function dialog.prompt(msg, options, client, callback, sprite, fadeToBlack)
-    local id = DialogServer.Show(client, msg or "", options or {}, sprite or "", fadeToBlack == true)
+    local id = DialogServer.Show(client, msg, options, sprite, fadeToBlack == true)
     if id == 0 then return nil end
-    if type(callback) == "function" then
+    if callback ~= nil then
         callbacks[id] = callback
     end
     return id
@@ -40,8 +40,9 @@ end
 ---@param id integer
 ---@return boolean cancelled
 function dialog.cancel(id)
+    local cancelled = DialogServer.Cancel(id)
     callbacks[id] = nil
-    return DialogServer.Cancel(id)
+    return cancelled
 end
 
 return dialog
