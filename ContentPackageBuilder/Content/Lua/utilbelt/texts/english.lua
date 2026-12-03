@@ -2,7 +2,7 @@ return {
     [[English]],
     Utilbelt = {
         ChatCommand = {
-            NoPermission = "You do not have permissions ({1}) to execute {2}"
+            NoPermission = "You need the “{1}” permission to execute the “{2}” command."
         }
     }
 }
